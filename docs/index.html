@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="UTF-8">
+<title>Mine ruter</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+  :root {
+    color-scheme: light;
+    --accent: #B8860B;
+    --accent-dark: #8f6a08;
+    --accent-bg: #fdf7e6;
+    --accent-bg-strong: #f7ecc4;
+  }
+  html, body { margin: 0; padding: 0; height: 100%; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+  #map { position: absolute; top: 0; bottom: 0; left: 320px; right: 0; }
+  .leaflet-tile-pane { filter: grayscale(100%); }
+
+  #sidebar {
+    position: absolute; top: 0; bottom: 0; left: 0; width: 320px;
+    background: #fff; box-shadow: 2px 0 6px rgba(0,0,0,0.15);
+    z-index: 1000; overflow-y: auto; box-sizing: border-box;
+    padding: 16px;
+  }
+  #sidebar h1 { font-size: 18px; margin: 0 0 4px; color: var(--accent); }
+  #sidebar .subtitle { font-size: 12px; color: #777; margin-bottom: 16px; }
+  #sidebar h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: #555; margin: 18px 0 8px; }
+  #sidebar label { display: block; font-size: 13px; margin: 4px 0; }
+  #sidebar label input[type="color"] { vertical-align: middle; margin-left: 6px; width: 40px; height: 24px; padding: 0; border: 1px solid #ccc; border-radius: 4px; cursor: pointer; }
+  #sidebar label input[type="range"] { vertical-align: middle; }
+
+  #dropzone {
+    border: 2px dashed var(--accent); border-radius: 8px; padding: 16px; text-align: center;
+    font-size: 13px; color: #555; cursor: pointer; background: var(--accent-bg);
+  }
+  #dropzone.dragover { background: var(--accent-bg-strong); }
+  #dropzone strong { color: var(--accent); }
+  #upload-progress { display: none; margin-top: 8px; font-size: 12px; color: #666; }
+
+  .dropdown { position: relative; }
+  .dropdown-toggle {
+    width: 100%; box-sizing: border-box; padding: 8px 10px; font-size: 13px; text-align: left;
+    border: 1px solid #ccc; border-radius: 6px; background: #fff; cursor: pointer; color: #333;
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .dropdown-panel {
+    display: none; position: absolute; top: calc(100% + 4px); left: 0; right: 0; z-index: 1100;
+    background: #fff; border: 1px solid #ddd; border-radius: 6px; box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+    padding: 10px; max-height: 260px; overflow-y: auto; box-sizing: border-box;
+  }
+  .dropdown-panel.open { display: block; }
+  .dropdown-actions { display: flex; gap: 6px; margin-bottom: 8px; }
+  .dropdown-actions button {
+    flex: 1; font-size: 12px; padding: 4px 6px; border: 1px solid #ccc; background: #f7f7f7;
+    border-radius: 4px; cursor: pointer;
+  }
+  .dropdown-actions button:hover { background: #eee; }
+
+  .type-list { display: flex; flex-direction: column; gap: 4px; }
+  .type-list label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+
+  .slider-labels { display: flex; justify-content: space-between; font-size: 12px; color: #555; margin-top: 2px; }
+  .dual-slider { position: relative; height: 32px; margin-top: 8px; }
+  .dual-slider input[type="range"] {
+    position: absolute; top: 10px; left: 0; width: 100%; margin: 0;
+    -webkit-appearance: none; appearance: none; background: transparent; pointer-events: none;
+  }
+  .dual-slider input[type="range"]::-webkit-slider-runnable-track { height: 4px; background: transparent; }
+  .dual-slider input[type="range"]::-moz-range-track { height: 4px; background: transparent; }
+  .dual-slider input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none; pointer-events: auto; width: 15px; height: 15px; border-radius: 50%;
+    background: var(--accent); cursor: pointer; margin-top: -5.5px; border: 2px solid white; box-shadow: 0 0 2px rgba(0,0,0,0.4);
+  }
+  .dual-slider input[type="range"]::-moz-range-thumb {
+    pointer-events: auto; width: 15px; height: 15px; border-radius: 50%;
+    background: var(--accent); cursor: pointer; border: 2px solid white; box-shadow: 0 0 2px rgba(0,0,0,0.4);
+  }
+  .dual-slider .track-bg { position: absolute; top: 14px; left: 0; right: 0; height: 4px; background: #e0e0e0; border-radius: 2px; }
+  .dual-slider .track-fill { position: absolute; top: 14px; height: 4px; background: var(--accent); border-radius: 2px; }
+
+  .toggle-row { display: flex; gap: 6px; }
+  .toggle-btn {
+    flex: 1; padding: 6px 8px; font-size: 12px; border: 1px solid #ccc; background: #fff;
+    border-radius: 6px; cursor: pointer; color: #444;
+  }
+  .toggle-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  #count {
+    margin-top: 16px; padding: 10px; background: var(--accent-bg); border-radius: 6px;
+    font-size: 13px; color: #333; border: 1px solid var(--accent-bg-strong);
+  }
+  #stats { display: flex; flex-direction: column; gap: 2px; font-size: 13px; color: #333; margin-top: 8px; }
+
+  button {
+    font-family: inherit;
+  }
+  #reset-btn, #clear-btn, .export-btn {
+    margin-top: 8px; width: 100%; padding: 8px; border: none; border-radius: 6px;
+    font-size: 13px; cursor: pointer;
+  }
+  #reset-btn, .export-btn { background: var(--accent); color: white; }
+  #reset-btn:hover, .export-btn:hover { background: var(--accent-dark); }
+  #clear-btn { background: #eee; color: #a33; }
+  #clear-btn:hover { background: #ddd; }
+  .export-row { display: flex; gap: 6px; }
+  .export-row .export-btn { margin-top: 0; }
+
+  #empty-state {
+    margin-top: 16px; font-size: 12px; color: #888; line-height: 1.5; display: none;
+  }
+
+  #detail-panel {
+    position: absolute; top: 16px; right: 16px; width: 320px; max-height: calc(100% - 32px);
+    background: #fff; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.25);
+    z-index: 1000; padding: 14px; display: none; overflow-y: auto; box-sizing: border-box;
+  }
+  #detail-panel .header { display: flex; justify-content: space-between; align-items: start; gap: 8px; }
+  #detail-title { font-size: 15px; font-weight: 600; margin: 0; }
+  #detail-close { background: none; border: none; font-size: 16px; cursor: pointer; color: #999; padding: 0; }
+  #detail-meta { font-size: 13px; color: #555; margin: 8px 0 12px; line-height: 1.5; }
+  #elevation-canvas { width: 100%; height: 120px; display: block; }
+</style>
+</head>
+<body>
+
+<div id="sidebar">
+  <h1>Mine ruter</h1>
+  <div class="subtitle">Indlæs dine GPX/TCX/FIT-filer (fra Strava, Garmin m.fl.) og se dem alle på ét kort</div>
+
+  <div id="dropzone">
+    <div><strong>Klik</strong> eller træk filer hertil</div>
+    <div style="margin-top:4px">.gpx · .tcx · .fit · .gz · eller en hel .zip-eksport</div>
+  </div>
+  <input type="file" id="file-input" multiple accept=".gpx,.tcx,.fit,.gz,.zip" style="display:none">
+  <div id="upload-progress"></div>
+
+  <h2>Visning</h2>
+  <div class="toggle-row">
+    <button class="toggle-btn active" id="view-routes">Ruter</button>
+    <button class="toggle-btn" id="view-heatmap">Heatmap</button>
+  </div>
+  <div class="toggle-row" style="margin-top:6px">
+    <button class="toggle-btn active" id="color-type">Type</button>
+    <button class="toggle-btn" id="color-year">År</button>
+    <button class="toggle-btn" id="color-custom">Egen farve</button>
+  </div>
+  <label id="route-color-row" style="display:none; margin-top:8px">
+    Rutefarve <input type="color" id="route-color" value="#B8860B">
+  </label>
+
+  <h2>Dato</h2>
+  <div class="dual-slider">
+    <div class="track-bg"></div>
+    <div class="track-fill" id="date-track-fill"></div>
+    <input type="range" id="date-from" step="1">
+    <input type="range" id="date-to" step="1">
+  </div>
+  <div class="slider-labels"><span id="date-from-label"></span><span id="date-to-label"></span></div>
+
+  <h2>Aktivitetstype</h2>
+  <div class="dropdown" id="type-dropdown">
+    <button class="dropdown-toggle" id="type-dropdown-btn">Alle typer <span>▾</span></button>
+    <div class="dropdown-panel" id="type-dropdown-panel">
+      <div class="dropdown-actions">
+        <button id="type-select-all" type="button">Vælg alle</button>
+        <button id="type-select-none" type="button">Fjern alle</button>
+      </div>
+      <div class="type-list" id="type-list"></div>
+    </div>
+  </div>
+
+  <div id="count">Ingen ruter indlæst endnu</div>
+  <div id="stats"></div>
+  <button id="reset-btn">Nulstil filtre</button>
+
+  <h2>Eksportér filtrerede ruter</h2>
+  <div class="export-row">
+    <button class="export-btn" id="export-geojson">GeoJSON</button>
+    <button class="export-btn" id="export-gpx">GPX</button>
+  </div>
+
+  <h2>Data</h2>
+  <button id="clear-btn">Slet alle indlæste ruter</button>
+
+  <div id="empty-state">
+    Dine filer bliver parset direkte i browseren og gemt lokalt (IndexedDB) på
+    denne enhed — intet uploades til en server.
+  </div>
+</div>
+
+<div id="map"></div>
+
+<div id="detail-panel">
+  <div class="header">
+    <h3 id="detail-title"></h3>
+    <button id="detail-close">✕</button>
+  </div>
+  <div id="detail-meta"></div>
+  <canvas id="elevation-canvas"></canvas>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/pako@2.1.0/dist/pako.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+<script src="js/fitparser.js"></script>
+<script src="js/parsers.js"></script>
+<script src="js/db.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
